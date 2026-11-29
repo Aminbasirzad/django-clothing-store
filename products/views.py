@@ -15,6 +15,9 @@ class ProductListView(ListAPIView):
   queryset = Product.objects.all()
   serializer_class = ProductSerializer
   permission_classes = [AllowAny]
+  filterset_fields = ['category', 'is_active']
+  search_fields = ['name', 'description']
+  ordering_fields = ['price', 'created_at']
 
 
 class CategoryCreateView(generics.CreateAPIView):
