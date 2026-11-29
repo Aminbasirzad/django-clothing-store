@@ -18,6 +18,7 @@ class ProductSerializer(serializers.ModelSerializer):
     fields = [
       'name',
       'slug',
+      'category',
       'description',
       'price',
     ]
