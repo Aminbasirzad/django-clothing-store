@@ -56,7 +56,7 @@ class Product(models.Model):
     default=0
   )
 
-  image = models.ImageField()
+  image = models.ImageField(upload_to='products/')
 
   is_active = models.BooleanField(
     default=True
