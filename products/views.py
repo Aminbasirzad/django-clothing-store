@@ -12,6 +12,24 @@ class CategoryListView(ListAPIView):
   permission_classes = [AllowAny]
 
 
+class CategoryDetailView(generics.RetrieveAPIView):
+  queryset = Category.objects.all()
+  serializer_class = CategorySerializer
+  permission_classes = [AllowAny]
+
+
+class CategoryUpdateView(generics.UpdateAPIView):
+  queryset = Category.objects.all()
+  serializer_class = CategorySerializer
+  permission_classes = [IsAdminUser]
+
+
+class CategoryDeleteView(generics.DestroyAPIView):
+  queryset = Category.objects.all()
+  serializer_class = CategorySerializer
+  permission_classes = [IsAdminUser]
+
+
 class ProductListView(ListAPIView):
   queryset = Product.objects.all()
   serializer_class = ProductSerializer
