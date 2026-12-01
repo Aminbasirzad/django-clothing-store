@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Category, Product
+from .models import Category, Product, ProductVariant
 
 class CategorySerializer(serializers.ModelSerializer):
   class Meta:
@@ -23,4 +23,16 @@ class ProductSerializer(serializers.ModelSerializer):
       'description',
       'price',
       'image',
+    ]
+
+class ProductVariantSerializer(serializers.ModelField):
+  class Meta:
+    model = ProductVariant
+    fields = [
+      'product',
+      'size',
+      'color',
+      'stock',
+      'created_at',
+      'updated_at',
     ]
