@@ -25,10 +25,11 @@ class ProductSerializer(serializers.ModelSerializer):
       'image',
     ]
 
-class ProductVariantSerializer(serializers.ModelField):
+class ProductVariantSerializer(serializers.ModelSerializer):
   class Meta:
     model = ProductVariant
     fields = [
+      'id',
       'product',
       'size',
       'color',
@@ -36,3 +37,4 @@ class ProductVariantSerializer(serializers.ModelField):
       'created_at',
       'updated_at',
     ]
+    read_only_fields = ['id', 'created_at', 'updated_at']

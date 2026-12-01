@@ -1,9 +1,9 @@
 from rest_framework.generics import ListAPIView
 from rest_framework import generics
 from rest_framework.permissions import IsAdminUser, AllowAny
-from .serializers import CategorySerializer, ProductSerializer
+from .serializers import CategorySerializer, ProductSerializer, ProductVariantSerializer
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
-from .models import Category, Product
+from .models import Category, Product, ProductVariant
 
 
 
@@ -69,4 +69,34 @@ class ProductUpdateView(generics.UpdateAPIView):
 class ProductDeleteView(generics.DestroyAPIView):
   queryset = Product.objects.all()
   serializer_class = ProductSerializer
+  permission_classes = [IsAdminUser]
+
+
+class ProductVariantListView(ListAPIView):
+  queryset = ProductVariant.objects.all()
+  serializer_class = ProductVariantSerializer
+  permission_classes = [AllowAny]
+
+
+class ProductVariantDetailView(generics.RetrieveAPIView):
+  queryset = ProductVariant.objects.all()
+  serializer_class = ProductVariantSerializer
+  permission_classes = [AllowAny]
+
+
+class ProductVariantCreateView(generics.CreateAPIView):
+  queryset = ProductVariant.objects.all()
+  serializer_class = ProductVariantSerializer
+  permission_classes = [IsAdminUser]
+
+
+class ProductVariantUpdateView(generics.UpdateAPIView):
+  queryset = ProductVariant.objects.all()
+  serializer_class = ProductVariantSerializer
+  permission_classes = [IsAdminUser]
+
+
+class ProductVariantDeleteView(generics.DestroyAPIView):
+  queryset = ProductVariant.objects.all()
+  serializer_class = ProductVariantSerializer
   permission_classes = [IsAdminUser]
