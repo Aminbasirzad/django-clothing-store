@@ -76,6 +76,8 @@ class ProductVariantListView(ListAPIView):
   queryset = ProductVariant.objects.all()
   serializer_class = ProductVariantSerializer
   permission_classes = [AllowAny]
+  filterset_fields = ['product', 'size', 'color']
+  ordering_fields = ['stock', 'created_at']
 
 
 class ProductVariantDetailView(generics.RetrieveAPIView):

@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Sum
 
 
 class Category(models.Model):
@@ -52,10 +53,6 @@ class Product(models.Model):
     max_digits=10
   )
 
-  stock = models.PositiveIntegerField(
-    default=0
-  )
-
   image = models.ImageField(upload_to='products/')
 
   is_active = models.BooleanField(
@@ -72,6 +69,13 @@ class Product(models.Model):
 
   def __str__(self):
     return self.name
+
+  @property
+  def total_stock(self):
+    result = self.variants.aggregate(
+        total=Sum('stock')
+  )
+    return result['total'] or 0
 
 
 class ProductVariant(models.Model):
