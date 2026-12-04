@@ -8,7 +8,7 @@ from .models import Category, Product, ProductVariant
 
 
 class CategoryListView(ListAPIView):
-  queryset = Category.objects.all()
+  queryset = Category.objects.all().order_by('id')
   serializer_class = CategorySerializer
   permission_classes = [AllowAny]
 
@@ -45,6 +45,7 @@ class ProductListView(ListAPIView):
   filterset_fields = ['category']
   search_fields = ['name', 'description']
   ordering_fields = ['price', 'created_at']
+  ordering = ['id']
 
 
 class ProductDetailView(generics.RetrieveAPIView):
@@ -73,7 +74,7 @@ class ProductDeleteView(generics.DestroyAPIView):
 
 
 class ProductVariantListView(ListAPIView):
-  queryset = ProductVariant.objects.all()
+  queryset = ProductVariant.objects.all().order_by('id')
   serializer_class = ProductVariantSerializer
   permission_classes = [AllowAny]
   filterset_fields = ['product', 'size', 'color']
