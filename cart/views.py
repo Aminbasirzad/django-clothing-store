@@ -103,3 +103,20 @@ class UpdateCartItemView(APIView):
       {"message": "Cart item updated successfully"},
       status=status.HTTP_200_OK
     )
+
+
+class DeleteCartItemView(APIView):
+  permission_classes = [IsAuthenticated]
+
+  def delete(self, request, pk):
+    delete_item = get_object_or_404(
+      CartItem,
+      cart__user=request.user,
+      id=pk
+
+    )
+    delete_item.delete()
+    return Response(
+      {"message": "Cart item deleted successfully"},
+      status=status.HTTP_200_OK
+    )
