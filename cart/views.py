@@ -35,34 +35,35 @@ class AddToCartView(APIView):
     product_variant = serializer.validated_data['product_variant']
     quantity = serializer.validated_data['quantity']
 
-    cart, created = Cart.objects.get_or_create(
-      user=self.request.user
+    cart, cart_created = Cart.objects.get_or_create(
+      user=request.user
     )
 
-    item, created = CartItem.objects.get_or_create(
+    item = CartItem.objects.filter(
       cart=cart,
       product_variant=product_variant
-    )
+    ).first()
 
-    if not created:
-      if item.quantity + quantity > product_variant.stock:
-        return Response(
-          {"error": "Insufficient stock"},
-          status=status.HTTP_400_BAD_REQUEST
-        )
-
-      item.quantity += quantity
-
+    if item is not None:
+      new_quantity = item.quantity + quantity
     else:
-      if quantity > product_variant.stock:
-        return Response(
-          {"error": "Insufficient stock"},
-          status=status.HTTP_400_BAD_REQUEST
-        )
+      new_quantity = quantity
 
-      item.quantity = quantity
+    if new_quantity > product_variant.stock:
+      return Response(
+        {"error": "Insufficient stock"},
+        status=status.HTTP_400_BAD_REQUEST
+      )
 
-    item.save()
+    if item is not None:
+      item.quantity = new_quantity
+      item.save()
+    else:
+      CartItem.objects.create(
+        cart=cart,
+        product_variant=product_variant,
+        quantity=quantity
+      )
 
     return Response(
       {"message": "Item added to cart successfully"},
@@ -118,5 +119,21 @@ class DeleteCartItemView(APIView):
     delete_item.delete()
     return Response(
       {"message": "Cart item deleted successfully"},
+      status=status.HTTP_200_OK
+    )
+
+
+class ClearCartView(APIView):
+  permission_classes = [IsAuthenticated]
+
+  def delete(self, request):
+    cart = get_object_or_404(
+      Cart,
+      user=request.user
+    )
+    cart.items.all().delete()
+
+    return Response(
+      {"message": "Cart cleared successfully"},
       status=status.HTTP_200_OK
     )

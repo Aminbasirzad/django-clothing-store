@@ -192,3 +192,24 @@ class CartAPITestCase(APITestCase):
 
     self.assertEqual(item.quantity, 2)
 
+    def test_clear_cart(self):
+      CartItem.objects.create(
+      cart=self.cart,
+      product_variant=self.variant,
+      quantity=2
+    )
+
+    response = self.client.delete(
+      reverse('cart-clear')
+    )
+
+    self.assertEqual(
+      response.status_code,
+      status.HTTP_200_OK
+    )
+
+    self.assertFalse(
+      CartItem.objects.filter(
+        cart=self.cart
+      ).exists()
+    )
