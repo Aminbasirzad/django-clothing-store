@@ -6,6 +6,8 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.generics import ListAPIView, RetrieveAPIView
+from django.shortcuts import get_object_or_404
 
 from cart.models import Cart
 from .models import Order, OrderItem
@@ -77,3 +79,46 @@ class CreateOrderView(APIView):
       OrderSerializer(order).data,
       status=status.HTTP_201_CREATED
     )
+
+
+class OrderListView(ListAPIView):
+  serializer_class = OrderSerializer
+  permission_classes = [IsAuthenticated]
+
+  def get_queryset(self):
+    return Order.objects.filter(user=self.request.user)
+
+
+class OrderDetailView(RetrieveAPIView):
+  serializer_class = OrderSerializer
+  permission_classes = [IsAuthenticated]
+
+  def get_queryset(self):
+    return Order.objects.filter(user=self.request.user)
+
+
+class CancelOrderView(APIView):
+  permission_classes = [IsAuthenticated]
+  def post(self, request, pk):
+    order = get_object_or_404(
+      Order,
+      pk=pk,
+      user=request.user
+    )
+
+    if order.status != Order.Status.PENDING:
+      return Response(
+        {"error": "Only pending orders can be cancelled"},
+        status=status.HTTP_400_BAD_REQUEST
+      )
+
+    order.status = Order.Status.CANCELLED
+    order.save(update_fields=['status', 'updated_at'])
+
+    return Response(
+      {
+       "message": "Order cancelled successfully",
+       "status": order.status
+     },
+      status=status.HTTP_200_OK
+     )

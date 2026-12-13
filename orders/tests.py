@@ -9,12 +9,10 @@ from cart.models import Cart, CartItem
 from orders.models import Order, OrderItem
 from products.models import Category, Product, ProductVariant
 
-
 User = get_user_model()
 
 
 class OrderTests(TestCase):
-
   def setUp(self):
     self.client = APIClient()
 
@@ -75,22 +73,13 @@ class OrderTests(TestCase):
 
     self.assertEqual(order.user, self.user)
     self.assertEqual(order.status, Order.Status.PENDING)
-    self.assertEqual(
-      order.total_price,
-      Decimal('51.98')
-    )
+    self.assertEqual(order.total_price, Decimal('51.98'))
 
     order_item = order.items.get()
 
-    self.assertEqual(
-      order_item.product_variant,
-      self.variant
-    )
+    self.assertEqual(order_item.product_variant, self.variant)
     self.assertEqual(order_item.quantity, 2)
-    self.assertEqual(
-      order_item.price,
-      Decimal('25.99')
-    )
+    self.assertEqual(order_item.price, Decimal('25.99'))
 
     self.variant.refresh_from_db()
 
@@ -107,11 +96,7 @@ class OrderTests(TestCase):
     )
 
     self.assertEqual(response.status_code, 400)
-    self.assertEqual(
-      response.data['error'],
-      'Cart is empty'
-    )
-
+    self.assertEqual(response.data['error'], 'Cart is empty')
     self.assertEqual(Order.objects.count(), 0)
 
   def test_create_order_without_authentication(self):
@@ -137,11 +122,7 @@ class OrderTests(TestCase):
     )
 
     self.assertEqual(response.status_code, 400)
-    self.assertEqual(
-      response.data['error'],
-      'Insufficient stock'
-    )
-
+    self.assertEqual(response.data['error'], 'Insufficient stock')
     self.assertEqual(Order.objects.count(), 0)
 
     self.variant.refresh_from_db()
@@ -160,14 +141,9 @@ class OrderTests(TestCase):
 
     order = Order.objects.get()
 
-    expected_total = (
-      self.product.price * self.cart_item.quantity
-    )
+    expected_total = self.product.price * self.cart_item.quantity
 
-    self.assertEqual(
-      order.total_price,
-      expected_total
-    )
+    self.assertEqual(order.total_price, expected_total)
 
   def test_order_item_saves_product_price(self):
     response = self.client.post(
@@ -180,10 +156,7 @@ class OrderTests(TestCase):
 
     order_item = OrderItem.objects.get()
 
-    self.assertEqual(
-      order_item.price,
-      Decimal('25.99')
-    )
+    self.assertEqual(order_item.price, Decimal('25.99'))
 
   def test_order_is_created_for_correct_user(self):
     response = self.client.post(
@@ -197,4 +170,46 @@ class OrderTests(TestCase):
     order = Order.objects.get()
 
     self.assertEqual(order.user, self.user)
-  
+
+  def test_user_cannot_access_another_users_order(self):
+    order = Order.objects.create(
+      user=self.user,
+      total_price=Decimal('51.98')
+    )
+
+    another_user = User.objects.create_user(
+      email='another@example.com',
+      password='AnotherPassword123'
+    )
+
+    self.client.force_authenticate(
+      user=another_user
+    )
+
+    response = self.client.get(
+      f'/api/orders/{order.id}/'
+    )
+
+    self.assertEqual(response.status_code, 404)
+
+
+
+  def test_cancel_pending_order(self):
+    order = Order.objects.create(
+      user=self.user,
+      total_price=Decimal('51.98')
+    )
+
+    response = self.client.post(
+      f'/api/orders/{order.id}/cancel/'
+    )
+
+    self.assertEqual(response.status_code, 200)
+
+    order.refresh_from_db()
+
+    self.assertEqual(
+      order.status,
+      Order.Status.CANCELLED
+    )
+    
