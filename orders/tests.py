@@ -1,3 +1,200 @@
-from django.test import TestCase
 
-# Create your tests here.
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from cart.models import Cart, CartItem
+from orders.models import Order, OrderItem
+from products.models import Category, Product, ProductVariant
+
+
+User = get_user_model()
+
+
+class OrderTests(TestCase):
+
+  def setUp(self):
+    self.client = APIClient()
+
+    self.user = User.objects.create_user(
+      email='test@example.com',
+      password='TestPassword123'
+    )
+
+    self.category = Category.objects.create(
+      name='T-Shirts',
+      slug='t-shirts'
+    )
+
+    self.product = Product.objects.create(
+      name='Black T-Shirt',
+      category=self.category,
+      slug='black-t-shirt',
+      description='Black cotton t-shirt',
+      price=Decimal('25.99'),
+      is_active=True
+    )
+
+    self.variant = ProductVariant.objects.create(
+      product=self.product,
+      size='M',
+      color='Black',
+      stock=10
+    )
+
+    self.cart = Cart.objects.create(
+      user=self.user
+    )
+
+    self.cart_item = CartItem.objects.create(
+      cart=self.cart,
+      product_variant=self.variant,
+      quantity=2
+    )
+
+    self.url = '/api/orders/create/'
+
+    self.client.force_authenticate(
+      user=self.user
+    )
+
+  def test_create_order_successfully(self):
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 201)
+    self.assertEqual(Order.objects.count(), 1)
+    self.assertEqual(OrderItem.objects.count(), 1)
+
+    order = Order.objects.get()
+
+    self.assertEqual(order.user, self.user)
+    self.assertEqual(order.status, Order.Status.PENDING)
+    self.assertEqual(
+      order.total_price,
+      Decimal('51.98')
+    )
+
+    order_item = order.items.get()
+
+    self.assertEqual(
+      order_item.product_variant,
+      self.variant
+    )
+    self.assertEqual(order_item.quantity, 2)
+    self.assertEqual(
+      order_item.price,
+      Decimal('25.99')
+    )
+
+    self.variant.refresh_from_db()
+
+    self.assertEqual(self.variant.stock, 8)
+    self.assertFalse(self.cart.items.exists())
+
+  def test_create_order_with_empty_cart(self):
+    self.cart.items.all().delete()
+
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 400)
+    self.assertEqual(
+      response.data['error'],
+      'Cart is empty'
+    )
+
+    self.assertEqual(Order.objects.count(), 0)
+
+  def test_create_order_without_authentication(self):
+    self.client.force_authenticate(user=None)
+
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 401)
+    self.assertEqual(Order.objects.count(), 0)
+
+  def test_create_order_with_insufficient_stock(self):
+    self.variant.stock = 1
+    self.variant.save()
+
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 400)
+    self.assertEqual(
+      response.data['error'],
+      'Insufficient stock'
+    )
+
+    self.assertEqual(Order.objects.count(), 0)
+
+    self.variant.refresh_from_db()
+
+    self.assertEqual(self.variant.stock, 1)
+    self.assertTrue(self.cart.items.exists())
+
+  def test_order_total_price_calculation(self):
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 201)
+
+    order = Order.objects.get()
+
+    expected_total = (
+      self.product.price * self.cart_item.quantity
+    )
+
+    self.assertEqual(
+      order.total_price,
+      expected_total
+    )
+
+  def test_order_item_saves_product_price(self):
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 201)
+
+    order_item = OrderItem.objects.get()
+
+    self.assertEqual(
+      order_item.price,
+      Decimal('25.99')
+    )
+
+  def test_order_is_created_for_correct_user(self):
+    response = self.client.post(
+      self.url,
+      {},
+      format='json'
+    )
+
+    self.assertEqual(response.status_code, 201)
+
+    order = Order.objects.get()
+
+    self.assertEqual(order.user, self.user)
+  
