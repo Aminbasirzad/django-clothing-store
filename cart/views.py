@@ -1,11 +1,19 @@
 
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from django.shortcuts import get_object_or_404
 
-from .serializers import CartSerializer, AddToCartSerializer, UpdateCartItemSerializer
+from products.models import ProductVariant
+
+from .serializers import (
+  CartSerializer,
+  AddToCartSerializer,
+  UpdateCartItemSerializer
+)
 from .models import CartItem, Cart
 
 
@@ -23,6 +31,7 @@ class CartDetailView(generics.RetrieveAPIView):
 class AddToCartView(APIView):
   permission_classes = [IsAuthenticated]
 
+  @transaction.atomic
   def post(self, request):
     serializer = AddToCartSerializer(data=request.data)
 
@@ -32,14 +41,23 @@ class AddToCartView(APIView):
         status=status.HTTP_400_BAD_REQUEST
       )
 
-    product_variant = serializer.validated_data['product_variant']
     quantity = serializer.validated_data['quantity']
+    product_variant_id = serializer.validated_data['product_variant'].pk
 
-    cart, cart_created = Cart.objects.get_or_create(
+    cart, created = Cart.objects.get_or_create(
       user=request.user
     )
 
-    item = CartItem.objects.filter(
+    cart = Cart.objects.select_for_update().get(
+      pk=cart.pk
+    )
+
+    product_variant = get_object_or_404(
+      ProductVariant.objects.select_for_update(),
+      pk=product_variant_id
+    )
+
+    item = CartItem.objects.select_for_update().filter(
       cart=cart,
       product_variant=product_variant
     ).first()
@@ -57,7 +75,9 @@ class AddToCartView(APIView):
 
     if item is not None:
       item.quantity = new_quantity
-      item.save()
+      item.save(
+        update_fields=['quantity', 'updated_at']
+      )
     else:
       CartItem.objects.create(
         cart=cart,
@@ -74,12 +94,18 @@ class AddToCartView(APIView):
 class UpdateCartItemView(APIView):
   permission_classes = [IsAuthenticated]
 
+  @transaction.atomic
   def put(self, request, pk):
+    cart = get_object_or_404(
+      Cart.objects.select_for_update(),
+      user=request.user
+    )
+
     cart_item = get_object_or_404(
-      CartItem,
-      cart__user=request.user,
+      CartItem.objects.select_for_update(),
+      cart=cart,
       id=pk
-      )
+    )
 
     serializer = UpdateCartItemSerializer(data=request.data)
 
@@ -91,14 +117,22 @@ class UpdateCartItemView(APIView):
 
     quantity = serializer.validated_data['quantity']
 
-    if quantity > cart_item.product_variant.stock:
+    product_variant = get_object_or_404(
+      ProductVariant.objects.select_for_update(),
+      pk=cart_item.product_variant_id
+    )
+
+    if quantity > product_variant.stock:
       return Response(
         {"error": "Insufficient stock"},
         status=status.HTTP_400_BAD_REQUEST
       )
+
     cart_item.quantity = quantity
 
-    cart_item.save()
+    cart_item.save(
+      update_fields=['quantity', 'updated_at']
+    )
 
     return Response(
       {"message": "Cart item updated successfully"},
@@ -109,14 +143,21 @@ class UpdateCartItemView(APIView):
 class DeleteCartItemView(APIView):
   permission_classes = [IsAuthenticated]
 
+  @transaction.atomic
   def delete(self, request, pk):
-    delete_item = get_object_or_404(
-      CartItem,
-      cart__user=request.user,
-      id=pk
-
+    cart = get_object_or_404(
+      Cart.objects.select_for_update(),
+      user=request.user
     )
+
+    delete_item = get_object_or_404(
+      CartItem.objects.select_for_update(),
+      cart=cart,
+      id=pk
+    )
+
     delete_item.delete()
+
     return Response(
       {"message": "Cart item deleted successfully"},
       status=status.HTTP_200_OK
@@ -126,11 +167,13 @@ class DeleteCartItemView(APIView):
 class ClearCartView(APIView):
   permission_classes = [IsAuthenticated]
 
+  @transaction.atomic
   def delete(self, request):
     cart = get_object_or_404(
-      Cart,
+      Cart.objects.select_for_update(),
       user=request.user
     )
+
     cart.items.all().delete()
 
     return Response(
