@@ -29,6 +29,7 @@ class CartDetailView(generics.RetrieveAPIView):
 
 
 class AddToCartView(APIView):
+  serializer_class = AddToCartSerializer
   permission_classes = [IsAuthenticated]
 
   @transaction.atomic
@@ -92,6 +93,7 @@ class AddToCartView(APIView):
 
 
 class UpdateCartItemView(APIView):
+  serializer_class = UpdateCartItemSerializer
   permission_classes = [IsAuthenticated]
 
   @transaction.atomic
@@ -141,6 +143,7 @@ class UpdateCartItemView(APIView):
 
 
 class DeleteCartItemView(APIView):
+  serializer_class = CartSerializer
   permission_classes = [IsAuthenticated]
 
   @transaction.atomic
@@ -165,6 +168,7 @@ class DeleteCartItemView(APIView):
 
 
 class ClearCartView(APIView):
+  serializer_class = CartSerializer
   permission_classes = [IsAuthenticated]
 
   @transaction.atomic

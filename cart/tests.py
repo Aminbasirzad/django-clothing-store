@@ -1,14 +1,21 @@
-from django.test import TestCase
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import close_old_connections
+from django.test import TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient
+from rest_framework.test import APITestCase, APIClient
 
 from products.models import Category, Product, ProductVariant
 from .models import Cart, CartItem
+
+from decimal import Decimal
 
 
 User = get_user_model()
@@ -192,8 +199,8 @@ class CartAPITestCase(APITestCase):
 
     self.assertEqual(item.quantity, 2)
 
-    def test_clear_cart(self):
-      CartItem.objects.create(
+  def test_clear_cart(self):
+    CartItem.objects.create(
       cart=self.cart,
       product_variant=self.variant,
       quantity=2
@@ -213,3 +220,100 @@ class CartAPITestCase(APITestCase):
         cart=self.cart
       ).exists()
     )
+
+
+class CartConcurrencyTests(TransactionTestCase):
+
+  def setUp(self):
+    self.user = User.objects.create_user(
+      email='concurrent@test.com',
+      password='TestPassword123'
+    )
+
+    self.category = Category.objects.create(
+      name='Concurrent T-shirts',
+      slug='concurrent-t-shirts'
+    )
+
+    self.product = Product.objects.create(
+      name='Concurrent Black T-shirt',
+      category=self.category,
+      slug='concurrent-black-t-shirt',
+      price=Decimal('250000'),
+      is_active=True
+    )
+
+    self.variant = ProductVariant.objects.create(
+      product=self.product,
+      size='M',
+      color='Black',
+      stock=10
+    )
+
+    self.cart = Cart.objects.create(
+      user=self.user
+    )
+
+    self.user_id = self.user.pk
+    self.url = reverse('cart-add')
+    self.barrier = Barrier(2)
+
+  def add_to_cart_concurrently(self, user_id):
+    close_old_connections()
+
+    try:
+      user = User.objects.get(pk=user_id)
+
+      client = APIClient()
+      client.force_authenticate(user=user)
+
+      self.barrier.wait(timeout=15)
+
+      response = client.post(
+        self.url,
+        {
+          'product_variant': self.variant.pk,
+          'quantity': 2
+        },
+        format='json'
+      )
+
+      return response.status_code
+
+    finally:
+      close_old_connections()
+
+  @skipUnlessDBFeature('has_select_for_update')
+  def test_two_concurrent_add_requests_update_same_cart_item(self):
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+      future1 = executor.submit(
+        self.add_to_cart_concurrently,
+        self.user_id
+      )
+
+      future2 = executor.submit(
+        self.add_to_cart_concurrently,
+        self.user_id
+      )
+
+      status1 = future1.result(timeout=30)
+      status2 = future2.result(timeout=30)
+
+    self.assertEqual(status1, status.HTTP_200_OK)
+    self.assertEqual(status2, status.HTTP_200_OK)
+
+    self.assertEqual(
+      CartItem.objects.filter(
+        cart=self.cart,
+        product_variant=self.variant
+      ).count(),
+      1
+    )
+
+    item = CartItem.objects.get(
+      cart=self.cart,
+      product_variant=self.variant
+    )
+
+    self.assertEqual(item.quantity, 4)

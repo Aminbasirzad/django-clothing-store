@@ -30,3 +30,14 @@ class OrderSerializer(serializers.ModelSerializer):
       'created_at',
       'updated_at',
     ]
+
+
+class UpdateOrderStatusSerializer(serializers.Serializer):
+  status = serializers.ChoiceField(
+    choices=Order.Status.choices
+  )
+
+
+class OrderActionResponseSerializer(serializers.Serializer):
+  message = serializers.CharField()
+  status = serializers.CharField(required=False)
