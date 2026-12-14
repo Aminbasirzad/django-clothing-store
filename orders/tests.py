@@ -239,3 +239,119 @@ class OrderTests(TestCase):
     self.variant.refresh_from_db()
 
     self.assertEqual(self.variant.stock, 10)
+
+
+
+from rest_framework.test import APITestCase
+from rest_framework import status
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+
+from orders.models import Order
+
+
+User = get_user_model()
+
+
+class UpdateOrderStatusTests(APITestCase):
+
+  def setUp(self):
+    self.admin = User.objects.create_user(
+      email='admin@test.com',
+      password='admin123',
+      is_staff=True
+    )
+
+    self.customer = User.objects.create_user(
+      email='customer@test.com',
+      password='customer123'
+    )
+
+    self.order = Order.objects.create(
+      user=self.customer,
+      status=Order.Status.PENDING,
+      total_price='100.00'
+    )
+
+    self.url = reverse(
+      'order-status-update',
+      kwargs={'pk': self.order.id}
+    )
+
+  def test_admin_can_update_order_status(self):
+    self.client.force_authenticate(user=self.admin)
+
+    response = self.client.patch(
+      self.url,
+      {'status': 'paid'},
+      format='json'
+    )
+
+    self.assertEqual(
+      response.status_code,
+      status.HTTP_200_OK
+    )
+
+    self.order.refresh_from_db()
+
+    self.assertEqual(
+      self.order.status,
+      Order.Status.PAID
+    )
+
+  def test_customer_cannot_update_order_status(self):
+    self.client.force_authenticate(user=self.customer)
+
+    response = self.client.patch(
+      self.url,
+      {'status': 'paid'},
+      format='json'
+    )
+
+    self.assertEqual(
+      response.status_code,
+      status.HTTP_403_FORBIDDEN
+    )
+
+  def test_invalid_status_is_rejected(self):
+    self.client.force_authenticate(user=self.admin)
+
+    response = self.client.patch(
+      self.url,
+      {'status': 'unknown'},
+      format='json'
+    )
+
+    self.assertEqual(
+      response.status_code,
+      status.HTTP_400_BAD_REQUEST
+    )
+
+  def test_invalid_status_transition_is_rejected(self):
+    self.client.force_authenticate(user=self.admin)
+
+    self.order.status = Order.Status.CANCELLED
+    self.order.save()
+
+    response = self.client.patch(
+      self.url,
+      {'status': 'paid'},
+      format='json'
+    )
+
+    self.assertEqual(
+      response.status_code,
+      status.HTTP_400_BAD_REQUEST
+    )
+
+  def test_unauthenticated_user_cannot_update_order_status(self):
+    response = self.client.patch(
+      self.url,
+      {'status': 'paid'},
+      format='json'
+    )
+
+    self.assertEqual(
+      response.status_code,
+      status.HTTP_401_UNAUTHORIZED
+    )
