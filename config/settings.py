@@ -134,11 +134,8 @@ STATIC_URL = 'static/'
 
 
 # Email
-MAILERS = {
-  'default': {
-    'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-  },
-}
+# Email
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 
 # Django REST Framework
