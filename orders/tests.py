@@ -9,6 +9,13 @@ from cart.models import Cart, CartItem
 from orders.models import Order, OrderItem
 from products.models import Category, Product, ProductVariant
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from django.db import connection, close_old_connections
+from django.test import TransactionTestCase
+from django.test import skipUnlessDBFeature
+
 User = get_user_model()
 
 
@@ -355,3 +362,113 @@ class UpdateOrderStatusTests(APITestCase):
       response.status_code,
       status.HTTP_401_UNAUTHORIZED
     )
+
+
+
+class OrderConcurrencyTests(TransactionTestCase):
+
+  def setUp(self):
+    self.user1 = User.objects.create_user(
+      email='user1@example.com',
+      password='TestPassword123'
+    )
+
+    self.user2 = User.objects.create_user(
+      email='user2@example.com',
+      password='TestPassword123'
+    )
+
+    category = Category.objects.create(
+      name='Concurrency T-Shirts',
+      slug='concurrency-t-shirts'
+    )
+
+    product = Product.objects.create(
+      name='Concurrency T-Shirt',
+      category=category,
+      slug='concurrency-t-shirt',
+      price=Decimal('25.99'),
+      is_active=True
+    )
+
+    self.variant = ProductVariant.objects.create(
+      product=product,
+      size='M',
+      color='Black',
+      stock=1
+    )
+
+    self.cart1 = Cart.objects.create(
+      user=self.user1
+    )
+
+    self.cart2 = Cart.objects.create(
+      user=self.user2
+    )
+
+    CartItem.objects.create(
+      cart=self.cart1,
+      product_variant=self.variant,
+      quantity=1
+    )
+
+    CartItem.objects.create(
+      cart=self.cart2,
+      product_variant=self.variant,
+      quantity=1
+    )
+
+    self.user1_id = self.user1.pk
+    self.user2_id = self.user2.pk
+
+    self.barrier = Barrier(2)
+
+  def create_order_concurrently(self, user_id):
+    close_old_connections()
+
+    try:
+      user = User.objects.get(pk=user_id)
+
+      client = APIClient()
+      client.force_authenticate(user=user)
+
+      self.barrier.wait(timeout=15)
+
+      response = client.post(
+        '/api/orders/create/',
+        {},
+        format='json'
+      )
+
+      return response.status_code
+
+    finally:
+      close_old_connections()
+
+  @skipUnlessDBFeature('has_select_for_update')
+  def test_two_users_cannot_buy_last_stock_simultaneously(self):
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+      future1 = executor.submit(
+        self.create_order_concurrently,
+        self.user1_id
+      )
+
+      future2 = executor.submit(
+        self.create_order_concurrently,
+        self.user2_id
+      )
+
+      status1 = future1.result(timeout=30)
+      status2 = future2.result(timeout=30)
+
+    self.assertCountEqual(
+      [status1, status2],
+      [201, 400]
+    )
+
+    self.variant.refresh_from_db()
+
+    self.assertEqual(self.variant.stock, 0)
+    self.assertEqual(Order.objects.count(), 1)
+    self.assertEqual(OrderItem.objects.count(), 1)
