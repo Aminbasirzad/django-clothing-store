@@ -212,4 +212,30 @@ class OrderTests(TestCase):
       order.status,
       Order.Status.CANCELLED
     )
-    
+
+
+  def test_cancel_order_restores_stock(self):
+    order = Order.objects.create(
+      user=self.user,
+      total_price=Decimal('51.98')
+    )
+
+    OrderItem.objects.create(
+      order=order,
+      product_variant=self.variant,
+      quantity=2,
+      price=Decimal('25.99')
+    )
+
+    self.variant.stock = 8
+    self.variant.save()
+
+    response = self.client.post(
+      f'/api/orders/{order.id}/cancel/'
+    )
+
+    self.assertEqual(response.status_code, 200)
+
+    self.variant.refresh_from_db()
+
+    self.assertEqual(self.variant.stock, 10)

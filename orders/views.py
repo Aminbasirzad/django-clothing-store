@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 
 from cart.models import Cart
 from .models import Order, OrderItem
@@ -99,6 +100,8 @@ class OrderDetailView(RetrieveAPIView):
 
 class CancelOrderView(APIView):
   permission_classes = [IsAuthenticated]
+  
+  @transaction.atomic
   def post(self, request, pk):
     order = get_object_or_404(
       Order,
@@ -111,6 +114,11 @@ class CancelOrderView(APIView):
         {"error": "Only pending orders can be cancelled"},
         status=status.HTTP_400_BAD_REQUEST
       )
+
+    for item in order.items.all():
+      variant = item.product_variant
+      variant.stock += item.quantity
+      variant.save(update_fields=['stock', 'updated_at'])
 
     order.status = Order.Status.CANCELLED
     order.save(update_fields=['status', 'updated_at'])
