@@ -6,7 +6,10 @@ class CustomUserManager(BaseUserManager):
 
     def create_user(self, email, password=None, **extra_fields):
         if not email:
-            raise ValueError("Email is required")
+          raise ValueError("Email is required")
+
+        if not password:
+          raise ValueError("Password is required")
 
         email = self.normalize_email(email)
 
